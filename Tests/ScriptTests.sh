@@ -163,6 +163,16 @@ for log in failure success; do
     grep -q "Build diagnostic on ${stream}" "${scratch}/${log}.log"
   done
 done
+cat >"${scratch}/bin/codesign" <<'CODESIGN'
+#!/bin/bash
+# Exceed the pipe buffer after the authority line to exercise early reader exit.
+printf 'Authority=Fixture\n%1048576s\n' '' >&2
+CODESIGN
+if MAILSEARCH_SIGNING_IDENTITY=- "${scratch}/script/build" >"${scratch}/signing.log" 2>&1; then
+  echo 'Build accepted an ad hoc downgrade of a certificate-signed app' >&2
+  exit 1
+fi
+grep -q 'refusing an ad hoc downgrade' "${scratch}/signing.log"
 echo 'Build script tests passed'
 
 cp script/install "${scratch}/script/install"
