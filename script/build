@@ -12,7 +12,7 @@ JOBS="$(sysctl -n hw.ncpu)"
 configuration="${XCODE_CONFIGURATION:-Release}"
 app=".DerivedData/Build/Products/${configuration}/MailSearch.app"
 identity="${MAILSEARCH_SIGNING_IDENTITY:--}"
-if [[ "${identity}" == - ]] && codesign -dv "${app}" 2>&1 | grep -q '^Authority='; then
+if [[ "${identity}" == - ]] && codesign -dv "${app}" 2>&1 | grep '^Authority=' >/dev/null; then
   echo 'Set MAILSEARCH_SIGNING_IDENTITY to the previous certificate; refusing an ad hoc downgrade.' >&2
   exit 1
 fi
