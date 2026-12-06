@@ -2,15 +2,19 @@ import MailSearchDomain
 
 // MARK: - MemoryCache
 
-struct MemoryCache<Key: Equatable, Value> {
+final class MemoryCache<Key: Equatable, Value> {
+    // MARK: Lifecycle
+
+    deinit { expiryTask?.cancel() }
+
     // MARK: Internal
 
-    mutating func value(for key: Key, now: ContinuousClock.Instant = .now) -> Value? {
+    func value(for key: Key, now: ContinuousClock.Instant = .now) -> Value? {
         entries.removeAll { $0.expires <= now }
         return entries.first { $0.key == key }?.value
     }
 
-    mutating func insert(_ value: Value, for key: Key, bytes: Int, now: ContinuousClock.Instant = .now) {
+    func insert(_ value: Value, for key: Key, bytes: Int, now: ContinuousClock.Instant = .now) {
         entries.removeAll { $0.key == key || $0.expires <= now }
         guard bytes <= byteLimit else {
             return
@@ -20,9 +24,12 @@ struct MemoryCache<Key: Equatable, Value> {
         while entries.count > entryLimit || entries.reduce(0, { $0 + $1.bytes }) > byteLimit {
             entries.removeFirst()
         }
+        scheduleExpiry()
     }
 
-    mutating func removeAll() {
+    func removeAll() {
+        expiryTask?.cancel()
+        expiryTask = nil
         entries.removeAll()
     }
 
@@ -41,6 +48,24 @@ struct MemoryCache<Key: Equatable, Value> {
     private let lifetime: Duration = .seconds(300)
 
     private var entries: [Entry] = []
+    private var expiryTask: Task<Void, Never>?
+
+    private func scheduleExpiry() {
+        guard expiryTask == nil, let deadline = entries.first?.expires else {
+            return
+        }
+
+        expiryTask = Task { [weak self] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            guard Task.isCancelled == false, let self else {
+                return
+            }
+
+            entries.removeAll { $0.expires <= .now }
+            expiryTask = nil
+            scheduleExpiry()
+        }
+    }
 }
 
 // MARK: - MailCacheKey

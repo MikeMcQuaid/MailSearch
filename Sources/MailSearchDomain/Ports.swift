@@ -47,10 +47,21 @@ public protocol MailMessagePreviewer: Sendable {
 // MARK: - CredentialStore
 
 public protocol CredentialStore: Sendable {
-    func contains(_ key: String) async throws -> Bool
+    /// Lists saved connection keys without requesting password data.
+    func storedKeys() async throws -> Set<String>
+    /// Returns the saved keys still in use. A mixed, locked item can be pruned on authorised access.
+    @discardableResult
+    func retain(keys: Set<String>) async throws -> Set<String>
     func authorise() async throws
     func password(for key: String) async throws -> String?
     func save(password: String, for key: String) async throws
+}
+
+public extension CredentialStore {
+    /// Checks for a saved connection without reading its password.
+    func contains(_ key: String) async throws -> Bool {
+        try await storedKeys().contains(key)
+    }
 }
 
 // MARK: - SettingsStore

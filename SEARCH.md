@@ -36,7 +36,9 @@ Recent complete searches are cached for five minutes, up to eight account/query 
 and an approximately 16 MiB metadata budget. Repeating a search shows cached
 results while refreshing them from the server. Cached results are labelled until replaced; failures never claim
 that cached mail is current. Previews cache up to eight messages for five minutes.
-Caches never persist across launches and account edits or flag changes invalidate them.
+Expired entries are released even while the app is idle. Account edits and flag changes
+clear the caches, and quitting releases them. The current search results remain
+available when you reopen the panel.
 
 Searches use at most two accounts concurrently, one request per account and 50 messages per metadata batch.
 Each account displays at most 2,000 matches and searches at most 500 selectable mailboxes and 2,000 UID windows; reaching a limit is shown as incomplete.

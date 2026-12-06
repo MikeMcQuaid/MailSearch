@@ -17,11 +17,17 @@ actor Accounts: MailAccountSource {
 
     // MARK: Internal
 
-    let values: [MailAccount]
+    func replace(with values: [MailAccount]) {
+        self.values = values
+    }
 
     func accounts() -> [MailAccount] {
         values
     }
+
+    // MARK: Private
+
+    private var values: [MailAccount]
 }
 
 // MARK: - Credentials
@@ -34,8 +40,13 @@ actor Credentials: CredentialStore {
         // In-memory fixture credentials need no authorisation.
     }
 
-    func contains(_ key: String) -> Bool {
-        values[key] != nil
+    func storedKeys() -> Set<String> {
+        Set(values.keys)
+    }
+
+    func retain(keys: Set<String>) -> Set<String> {
+        values = values.filter { keys.contains($0.key) }
+        return storedKeys()
     }
 
     func password(for key: String) -> String? {

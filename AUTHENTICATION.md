@@ -28,12 +28,20 @@ All saved passwords now share one protected Keychain item named
 reused in memory for searches, previews and flag changes. A denial is remembered
 for all accounts instead of prompting once per password. Quit and reopen to retry,
 or save credentials in Settings. Saving retries Keychain authorisation explicitly
-after verifying the draft login. Successful writes replace only that connection's
-cached password; other accounts are retained. Nothing is cached in defaults or files.
+after verifying the draft login. Passwords are never cached in defaults or files.
+
+Refreshing accounts removes settings for accounts removed from Mail. Refresh
+and successful connection edits also prune unused passwords. Disabled accounts
+keep their login. A connection used by displayed results remains available until
+a later refresh or save finds it unused. If a shared item still contains active
+logins, cleanup can wait until the next authorised password read. An item with
+no remaining logins can be removed without reading any passwords.
 
 **One-time upgrade from builds 1–4:** re-enter each app password in Settings.
-The old `com.mikemcquaid.MailSearch.imap` items are left untouched and never read
-by build 5. Automatically copying them would require the same separate prompts.
+After account discovery or a verified save, MailSearch automatically deletes the
+local `com.mikemcquaid.MailSearch.imap` items used by those builds. Deletion
+requires no password read. If Keychain denies the request, MailSearch retries
+on the next account refresh or verified save.
 After saving into the shared item, a changed ad hoc build needs at most one
 item read during a search session, regardless of account count. macOS controls
 the dialogue itself; a locked keychain or an explicit credential edit can also
@@ -57,8 +65,7 @@ MAILSEARCH_SIGNING_IDENTITY='your code-signing certificate name' script/build
 Use the same identity for subsequent builds. Switching from ad hoc signing
 still requires one authorisation for existing credentials. No valid signing
 identity was available inside the development sandbox; this step needs the
-host user's session. No old items are deleted, migrated or made accessible
-to arbitrary applications. Do not choose ‘Allow all applications’ as a workaround.
+host user's session. Do not choose ‘Allow all applications’ as a workaround.
 
 Apple documents how [code identity controls Keychain access](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)
 and [creating a local signing certificate](https://developer.apple.com/library/archive/technotes/tn2206/_index.html).

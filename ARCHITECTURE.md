@@ -9,6 +9,8 @@ Servers own content and Mail owns account setup. MailSearch requests bounded tex
 Only enabled-account choices and connection overrides persist in defaults.
 Credentials live exclusively in Keychain, keyed by account and connection.
 Search text, message metadata and account discovery snapshots stay in memory.
+The app uses iCloud Mail through IMAP. It creates no CloudKit records, iCloud
+Drive files or system notifications.
 
 ## Targets and ports
 
@@ -99,7 +101,9 @@ account's cached rows; a successful empty search removes them too. Errors and
 cancellation retain a cache label. Incomplete searches never populate the cache.
 Account edits and flag attempts invalidate caches, and a generation guard stops
 older searches refilling them after invalidation. There is no persistent index,
-mail storage, background refresh or timer. Cache expiry is checked on access.
+mail storage or background refresh. Each non-empty cache schedules one cancellable
+wake-up for its earliest expiry, so idle entries are released without another lookup.
+Visible search results and the expanded preview have their own UI lifetimes.
 
 ## Explicit flagging
 
@@ -197,10 +201,22 @@ The credential actor serialises access and caches the whole dictionary or a
 failed read for this launch. Concurrent accounts therefore share one read and
 one denial. Saving credentials explicitly retries a denied read; otherwise quit
 and reopen to retry. Edits preserve other accounts and update the cache only
-after the Keychain write succeeds. There are no unlock or forget buttons.
-Build 5 uses service `com.mikemcquaid.MailSearch.credentials`, account
-`imap-passwords-v1`. Earlier per-password items are neither accessed nor deleted:
-users re-enter app passwords once, avoiding separate legacy authorisation prompts.
+after the Keychain write succeeds. A complete Mail account list removes
+preferences, results and cached data for vanished accounts. Failed or malformed
+discovery leaves the previous snapshot intact. Deselected and disabled accounts
+keep their settings and credentials. After discovery and verified saves, Keychain
+cleanup keeps configured connections and those needed by the current results or
+an in-flight flag change, even if its account disappears before the password read.
+The adapter can delete a wholly obsolete item using its metadata alone. A mixed
+item is rewritten once its password dictionary is available. Cleanup requests
+disable authentication UI and update both the password data and its key index.
+There are no unlock or forget buttons.
+The current item uses service `com.mikemcquaid.MailSearch.credentials`, account
+`imap-passwords-v1`. Cleanup also deletes local generic passwords that builds 1–4 stored
+under `com.mikemcquaid.MailSearch.imap`. It requests all matches explicitly
+for the macOS file-based Keychain. If Keychain denies deletion, the next
+cleanup retries. Once no legacy items remain, cleanup skips this service for
+the rest of the launch. [Apple documents the macOS match-limit behaviour](https://developer.apple.com/forums/thread/724013).
 The app never changes Keychain ACLs or stores the dictionary outside Keychain.
 The app discovers metadata once on launch
 and on explicit refresh, never polling.

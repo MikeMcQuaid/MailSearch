@@ -125,7 +125,7 @@ func `preview clicks collapse and reuse only the exact cached location`() async 
 @MainActor
 @Test
 func `memory cache expires and bounds bytes and entries`() {
-    var cache = MemoryCache<Int, String>()
+    let cache = MemoryCache<Int, String>()
     let now = ContinuousClock.now
     cache.insert("fixture", for: 1, bytes: 10, now: now)
     #expect(cache.value(for: 1, now: now.advanced(by: .seconds(299))) == "fixture")
@@ -289,4 +289,23 @@ func `reenabling an account waits for its cancelled search to drain`() async {
     #expect(model.results.rows.count == 1)
     #expect(model.statuses["a"]?.outcome == .complete)
     #expect(model.isSearching == false && model.isStopping == false)
+}
+
+@MainActor
+@Test
+func `idle cache releases expired values without another lookup`() async throws {
+    let cache = MemoryCache<Int, Settings>()
+    defer { cache.removeAll() }
+    weak var retained: Settings?
+    do {
+        let value = Settings()
+        retained = value
+        cache.insert(value, for: 1, bytes: 1, now: .now.advanced(by: .milliseconds(-299_950)))
+    }
+    #expect(retained != nil)
+    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    while retained != nil, ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(retained == nil)
 }
