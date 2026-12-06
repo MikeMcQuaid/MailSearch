@@ -374,6 +374,7 @@ func `explicit username correction reuses a password only on the same server`() 
     corrected.username = "primary@icloud.com"
     try await model.configure(account("a"), connection: corrected, password: "")
     #expect(await credentials.password(for: corrected.credentialKey(accountID: "a")) == "fixture-secret")
+    #expect(await credentials.password(for: testConnection.credentialKey(accountID: "a")) == nil)
     corrected.host = "other.example.test"
     await #expect(throws: SearchFailure.credentials) {
         try await model.configure(account("a"), connection: corrected, password: "")

@@ -11,8 +11,12 @@ actor EmptyCredentials: CredentialStore {
         throw SearchFailure.credentials
     }
 
-    func contains(_: String) -> Bool {
-        false
+    func storedKeys() -> Set<String> {
+        []
+    }
+
+    func retain(keys _: Set<String>) -> Set<String> {
+        []
     }
 
     func password(for _: String) -> String? {

@@ -21,7 +21,7 @@ public actor MailAutomation: MailAccountSource {
             throw Self.failure(error)
         }
         try Task.checkCancellation()
-        return Self.decodeAccounts(result)
+        return try Self.decodeAccounts(result)
     }
 
     // MARK: Internal
@@ -109,12 +109,16 @@ public actor MailAutomation: MailAccountSource {
     """
 
     // swiftlint:disable no_magic_numbers - Apple-event lists use one-based positions in the discovery record above.
-    static func decodeAccounts(_ result: NSAppleEventDescriptor) -> [MailAccount] {
-        (1 ... max(1, result.numberOfItems)).compactMap { index in
-            guard let row = result.atIndex(index), row.numberOfItems == 10,
-                  let id = row.atIndex(1)?.stringValue
+    static func decodeAccounts(_ result: NSAppleEventDescriptor) throws -> [MailAccount] {
+        guard result.descriptorType == typeAEList else {
+            throw SearchFailure.automation
+        }
+
+        return try (0 ..< result.numberOfItems).map { index in
+            guard let row = result.atIndex(index + 1), row.descriptorType == typeAEList, row.numberOfItems == 10,
+                  let id = row.atIndex(1)?.stringValue, id.isEmpty == false
             else {
-                return nil
+                throw SearchFailure.automation
             }
 
             let kind = AccountKind(rawValue: row.atIndex(4)?.stringValue ?? "") ?? .unsupported

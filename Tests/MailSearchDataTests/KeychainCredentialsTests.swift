@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 @testable import MailSearchData
 import MailSearchDomain
 import Security
@@ -218,4 +219,118 @@ func `missing corrupt or denied storage never triggers per account reads`(status
         }
     }
     #expect(reads.withLock { $0 } == 1)
+}
+
+@Test
+func `refresh deletes the last unused item without reading a password`() async throws {
+    let index = try PropertyListEncoder().encode(["retired"])
+    let deletions = Mutex(0)
+    let credentials = unsafe KeychainCredentials(
+        copyMatching: { attributes, result in
+            // swiftlint:disable:next legacy_objc_type - Required Objective-C API bridge.
+            #expect((attributes as NSDictionary)[kSecReturnData] == nil)
+            unsafe result?.pointee = [kSecAttrGeneric as String: index] as CFDictionary
+            return errSecSuccess
+        },
+        delete: { attributes in
+            // swiftlint:disable:next legacy_objc_type - Required Objective-C API bridge.
+            let query = attributes as NSDictionary
+            if query[kSecAttrService] as? String == "com.mikemcquaid.MailSearch.imap" {
+                return errSecItemNotFound
+            }
+            #expect(query[kSecAttrService] as? String == "com.mikemcquaid.MailSearch.credentials")
+            #expect(query[kSecAttrAccount] as? String == "imap-passwords-v1")
+            #expect(query[kSecAttrSynchronizable] as? Bool == false)
+            #expect(query[kSecAttrGeneric] as? Data == index)
+            #expect((query[kSecUseAuthenticationContext] as? LAContext)?.interactionNotAllowed == true)
+            return deletions.withLock { count in
+                count += 1
+                return count == 1 ? errSecInteractionNotAllowed : errSecSuccess
+            }
+        },
+    )
+    await #expect(throws: SearchFailure.keychainAccess) { try await credentials.retain(keys: []) }
+    #expect(try await credentials.retain(keys: []).isEmpty)
+    #expect(try await credentials.storedKeys().isEmpty)
+    #expect(try await credentials.password(for: "retired") == nil)
+    #expect(deletions.withLock { $0 } == 2)
+}
+
+@Test
+func `a mixed item waits for authorised access and retries a denied cleanup`() async throws {
+    let index = try PropertyListEncoder().encode(["kept", "retired"])
+    let data = try PropertyListEncoder().encode(["kept": "current", "retired": "old"])
+    let reads = Mutex(0)
+    let writes = Mutex(0)
+    let credentials = unsafe KeychainCredentials(
+        copyMatching: { attributes, result in
+            // swiftlint:disable:next legacy_objc_type - Required Objective-C API bridge.
+            if (attributes as NSDictionary)[kSecReturnData] as? Bool == true {
+                reads.withLock { $0 += 1 }
+                unsafe result?.pointee = data as CFData
+            } else {
+                unsafe result?.pointee = [kSecAttrGeneric as String: index] as CFDictionary
+            }
+            return errSecSuccess
+        },
+        update: { _, attributes in
+            // swiftlint:disable:next legacy_objc_type - Required Objective-C API bridge.
+            let values = attributes as NSDictionary
+            let passwords = try? PropertyListDecoder().decode(
+                [String: String].self,
+                from: values[kSecValueData] as? Data ?? Data(),
+            )
+            let keys = try? PropertyListDecoder().decode(
+                [String].self,
+                from: values[kSecAttrGeneric] as? Data ?? Data(),
+            )
+            #expect(passwords == ["kept": "current"])
+            #expect(keys == ["kept"])
+            return writes.withLock { count in
+                count += 1
+                return count == 1 ? errSecInteractionNotAllowed : errSecSuccess
+            }
+        },
+    )
+    #expect(try await credentials.retain(keys: ["kept"]) == ["kept"])
+    #expect(reads.withLock { $0 } == 0 && writes.withLock { $0 } == 0)
+    #expect(try await credentials.password(for: "kept") == "current")
+    #expect(try await credentials.storedKeys() == ["kept", "retired"])
+    #expect(try await credentials.password(for: "retired") == nil)
+    #expect(try await credentials.storedKeys() == ["kept"])
+    #expect(reads.withLock { $0 } == 1 && writes.withLock { $0 } == 2)
+}
+
+@Test(arguments: [errSecSuccess, errSecItemNotFound])
+func `cleanup retries denied legacy deletion and preserves current credentials`(finalStatus: OSStatus) async throws {
+    let index = try PropertyListEncoder().encode(["current"])
+    let attempts = Mutex(0)
+    let credentials = unsafe KeychainCredentials(
+        copyMatching: { attributes, result in
+            // swiftlint:disable:next legacy_objc_type - Required Objective-C API bridge.
+            let query = attributes as NSDictionary
+            #expect(query[kSecAttrService] as? String == "com.mikemcquaid.MailSearch.credentials")
+            #expect(query[kSecReturnData] == nil)
+            unsafe result?.pointee = [kSecAttrGeneric as String: index] as CFDictionary
+            return errSecSuccess
+        },
+        delete: { attributes in
+            // swiftlint:disable:next legacy_objc_type - Required Objective-C API bridge.
+            let query = attributes as NSDictionary
+            #expect(query[kSecClass] as? String == kSecClassGenericPassword as String)
+            #expect(query[kSecAttrService] as? String == "com.mikemcquaid.MailSearch.imap")
+            #expect(query[kSecAttrSynchronizable] as? Bool == false)
+            #expect(query[kSecAttrAccount] == nil)
+            #expect(query[kSecMatchLimit] as? String == kSecMatchLimitAll as String)
+            #expect((query[kSecUseAuthenticationContext] as? LAContext)?.interactionNotAllowed == true)
+            return attempts.withLock { count in
+                count += 1
+                return count == 1 ? errSecInteractionNotAllowed : finalStatus
+            }
+        },
+    )
+    for _ in 0 ..< 3 {
+        #expect(try await credentials.retain(keys: ["current"]) == ["current"])
+    }
+    #expect(attempts.withLock { $0 } == 2)
 }

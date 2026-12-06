@@ -62,7 +62,7 @@ public final class SearchModel {
     /// Confirmation or failure of the latest flag change.
     public private(set) var flagNotice: String?
     /// Safe discovery or query validation error.
-    public private(set) var error: String?
+    public internal(set) var error: String?
     /// Enabled accounts and connection overrides, without credentials.
     public internal(set) var settings: [String: AccountSettings]
     /// Message whose preview row is expanded.
@@ -91,7 +91,8 @@ public final class SearchModel {
             return
         }
 
-        settings[account.id] = AccountSettings(enabled: enabled, connection: settings[account.id]?.connection)
+        let updated = AccountSettings(enabled: enabled, connection: settings[account.id]?.connection)
+        settings[account.id] = updated == AccountSettings() ? nil : updated
         store.accounts = settings
         guard submittedQuery != nil else {
             return
@@ -100,15 +101,7 @@ public final class SearchModel {
         if enabled {
             queue(account)
         } else {
-            accountTokens[account.id] = nil
-            searchTasks[account.id]?.cancel()
-            pendingAccounts.removeAll { $0.id == account.id }
-            statuses[account.id] = nil
-            accountResults[account.id] = nil
-            if selection?.accountID == account.id {
-                selection = nil
-                cancelPreview()
-            }
+            removeSearchResults(for: account.id)
         }
         publishResults()
         startPendingSearches()
@@ -116,7 +109,7 @@ public final class SearchModel {
 
     /// Discovers account metadata and saved-credential presence.
     public func refresh() async {
-        guard isRefreshing == false, isSearching == false, isStopping == false else {
+        guard isRefreshing == false, isSearching == false, isStopping == false, verificationTask == nil else {
             return
         }
 
@@ -124,20 +117,31 @@ public final class SearchModel {
         defer { isRefreshing = false }
         do {
             let discovered = try await source.accounts()
+            try Task.checkCancellation()
+            let ids = Set(discovered.map(\.id))
+            guard ids.count == discovered.count else {
+                throw SearchFailure.automation
+            }
+
             if discovered != accounts {
+                let searchable = Set(discovered.filter { $0.exclusion == nil }.map(\.id))
+                for id in statuses.keys where searchable.contains(id) == false {
+                    removeSearchResults(for: id)
+                }
+                clearCaches()
+                publishResults()
+                startPendingSearches()
                 accounts = discovered
             }
-            var saved = Set<String>()
-            for account in discovered where account.exclusion == nil {
-                if try await credentials
+            settings = settings.filter { ids.contains($0.key) && $0.value != AccountSettings() }
+            store.accounts = settings
+            credentialAccounts.formIntersection(ids)
+            let stored = try await credentials.retain(keys: credentialKeys)
+            credentialAccounts = Set(discovered.filter { account in
+                account.exclusion == nil && stored
                     .contains(connection(for: account).credentialKey(accountID: account.id))
-                {
-                    saved.insert(account.id)
-                }
             }
-            if saved != credentialAccounts {
-                credentialAccounts = saved
-            }
+            .map(\.id))
             error = nil
         } catch {
             self.error = (error as? MailAutomationFailure)?.errorDescription ??
@@ -229,8 +233,8 @@ public final class SearchModel {
         let task = Task {
             try await flagger.setFlag(flagged, for: id, connection: connection)
         }
-        flagTask = task
-        defer { flagging = nil; flagTask = nil }
+        activeFlag = (task, connection.credentialKey(accountID: id.accountID))
+        defer { flagging = nil; activeFlag = nil }
         do {
             try await task.value
             clearCaches()
@@ -262,7 +266,7 @@ public final class SearchModel {
         clearCaches()
         cancelPreview()
         cancel()
-        flagTask?.cancel()
+        activeFlag?.task.cancel()
         verificationTask?.cancel()
     }
 
@@ -272,11 +276,23 @@ public final class SearchModel {
     @ObservationIgnored let previewer: any MailMessagePreviewer
     @ObservationIgnored let credentials: any CredentialStore
     @ObservationIgnored let store: any SettingsStore
-    @ObservationIgnored var previewCache: MemoryCache<MailCacheKey, MessagePreview> = .init()
+    @ObservationIgnored let previewCache: MemoryCache<MailCacheKey, MessagePreview> = .init()
     @ObservationIgnored var cacheGeneration: UUID = .init()
     @ObservationIgnored var previewTask: Task<Void, Never>?
     @ObservationIgnored var previewGeneration: UUID = .init()
     @ObservationIgnored var verificationTask: Task<Void, any Error>?
+
+    var credentialKeys: Set<String> {
+        var keys = Set(statuses.compactMap { id, status in
+            status.resultCount > 0 || status.outcome == nil ? status.connection.credentialKey(accountID: id) : nil
+        })
+        keys.formUnion(accounts.map { connection(for: $0).credentialKey(accountID: $0.id) })
+        keys.formUnion(settings.compactMap { id, setting in setting.connection?.credentialKey(accountID: id) })
+        if let activeFlag {
+            keys.insert(activeFlag.credentialKey)
+        }
+        return keys
+    }
 
     func clearCaches() {
         cacheGeneration = UUID()
@@ -299,9 +315,21 @@ public final class SearchModel {
     @ObservationIgnored private var pendingAccounts: [MailAccount] = []
     private var submittedQuery: SearchQuery?
     @ObservationIgnored private var accountResults: [String: ResultCollection] = [:]
-    @ObservationIgnored private var searchCache: MemoryCache<MailCacheKey, [SearchResult]> = .init()
+    @ObservationIgnored private let searchCache: MemoryCache<MailCacheKey, [SearchResult]> = .init()
     @ObservationIgnored private var resultGeneration: UUID = .init()
-    @ObservationIgnored private var flagTask: Task<Void, any Error>?
+    @ObservationIgnored private var activeFlag: (task: Task<Void, any Error>, credentialKey: String)?
+
+    private func removeSearchResults(for id: String) {
+        accountTokens[id] = nil
+        searchTasks[id]?.cancel()
+        pendingAccounts.removeAll { $0.id == id }
+        statuses[id] = nil
+        accountResults[id] = nil
+        if selection?.accountID == id {
+            selection = nil
+            cancelPreview()
+        }
+    }
 
     private func queue(_ account: MailAccount) {
         guard let query = submittedQuery else {

@@ -44,3 +44,12 @@ func `discovery retains account type and available settings`(missingPort: Bool) 
         #expect(account.discoveryWarnings.first?.hasPrefix("port (error ") == true)
     }
 }
+
+@Test
+func `malformed discovery cannot be mistaken for a complete account list`() {
+    let list = NSAppleEventDescriptor.list()
+    list.insert(NSAppleEventDescriptor(string: "malformed"), at: 1)
+    for descriptor in [list, NSAppleEventDescriptor.null()] {
+        #expect(throws: SearchFailure.automation) { try MailAutomation.decodeAccounts(descriptor) }
+    }
+}

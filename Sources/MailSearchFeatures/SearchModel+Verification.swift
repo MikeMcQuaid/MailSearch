@@ -4,7 +4,7 @@ import MailSearchDomain
 public extension SearchModel {
     /// Verifies a draft connection before saving its credentials and settings.
     func configure(_ account: MailAccount, connection draft: ConnectionSettings, password: String) async throws {
-        guard verificationTask == nil else {
+        guard verificationTask == nil, isRefreshing == false else {
             throw SearchFailure.verificationInProgress
         }
 
@@ -47,5 +47,16 @@ public extension SearchModel {
         try await withTaskCancellationHandler {
             try await task.value
         } onCancel: { task.cancel() }
+        do {
+            var keep = credentialKeys
+            if accounts.contains(where: { $0.id == account.id }) == false {
+                // Before discovery, only the previous connection is known to be obsolete.
+                let stored = try await credentials.storedKeys()
+                keep.formUnion(stored.subtracting([previous.credentialKey(accountID: account.id)]))
+            }
+            try await credentials.retain(keys: keep)
+        } catch {
+            self.error = "Account saved. Refresh Accounts to retry cleaning up unused passwords."
+        }
     }
 }

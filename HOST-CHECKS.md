@@ -171,8 +171,8 @@ checks below are historical and no longer apply; Mail automation is discovery-on
   repeated denials. Injected Security tests now cover one shared read, global
   denial/retry, metadata-only discovery, edits preserving other accounts,
   persistence across adapter instances and corrupt-storage failures. No real
-  Keychain is accessed. Existing passwords must be re-entered once; old items
-  are not read or deleted. Real system prompt counts remain a GUI check.
+  Keychain was accessed. Build 5 required passwords to be re-entered once and
+  left the old items in place. Real system prompt counts remain a GUI check.
 - A later host curl response confirmed iCloud sends `[READ-WRITE]` for EXAMINE.
   Build 6 handles this only for recognised iCloud hosts. Regressions reproduced
   the rejected text search, Flagged search and preview, then passed with the
@@ -213,9 +213,12 @@ checks below are historical and no longer apply; Mail automation is discovery-on
    Saving remains separate from verification.
 5. Verify credentials appear only in Keychain under service
    `com.mikemcquaid.MailSearch.credentials` in one MailSearch Saved Passwords item.
-   If upgrading from builds 1–4, enter each app password once again; the old
-   `com.mikemcquaid.MailSearch.imap` items remain untouched. Quit and relaunch to check settings
-   persist but search text and results do not.
+   In a disposable macOS account, create two synthetic local generic passwords
+   under the old `com.mikemcquaid.MailSearch.imap` service with different account
+   names. Refresh Accounts and confirm both disappear without a Keychain dialogue
+   and a current saved login still works. Upgrades from builds 1–4 require entering
+   app passwords once in Settings. Quit and relaunch to check that settings persist
+   and search text and results clear.
 6. Check the icon in Finder, including dark and tinted appearances.
    Check the menu bar panel, search controls, Settings and Connect sheet
    with VoiceOver, Full Keyboard Access and Reduce Transparency enabled.
@@ -476,3 +479,12 @@ settings. No real mail or credentials were accessed by automated checks.
 - Host/CI execution of this fix remains to be checked; sandbox analysis no longer
   has an unresolved macro failure. Recheck the external plugin setting after
   upgrading Xcode.
+
+## Account cleanup
+
+This host check needs a disposable Mail account and synthetic credentials.
+Disable the account in Mail, refresh MailSearch and confirm re-enabling it
+restores the saved login. Remove the disposable account from Mail and refresh.
+Check that its settings and results disappear and that refreshing does not open
+a Keychain dialogue. With the last saved account removed, check in Keychain
+Access that the app's MailSearch Saved Passwords item disappears.

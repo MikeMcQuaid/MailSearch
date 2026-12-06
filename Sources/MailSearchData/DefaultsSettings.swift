@@ -16,11 +16,15 @@ public final class DefaultsSettings: SettingsStore {
 
     public var accounts: [String: AccountSettings] {
         didSet {
-            guard accounts != oldValue, let data = try? JSONEncoder().encode(accounts) else {
+            guard accounts != oldValue else {
                 return
             }
 
-            defaults.set(data, forKey: "accounts")
+            if accounts.isEmpty {
+                defaults.removeObject(forKey: "accounts")
+            } else if let data = try? JSONEncoder().encode(accounts) {
+                defaults.set(data, forKey: "accounts")
+            }
         }
     }
 
