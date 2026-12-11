@@ -41,9 +41,10 @@ struct AccountsSettingsView: View {
                                 .disabled(account.exclusion != nil)
                                 Spacer()
                                 if account.exclusion == nil {
-                                    Button(model.credentialAccounts
-                                        .contains(account.id) ? "Account Settings…" : "Connect…")
-                                    {
+                                    Button(
+                                        model.credentialAccounts
+                                            .contains(account.id) ? "Account Settings…" : "Connect…",
+                                    ) {
                                         editingAccount = account
                                     }
                                     .help("Set the IMAP username and \(passwordLabel.lowercased())")

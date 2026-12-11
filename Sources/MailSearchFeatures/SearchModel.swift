@@ -137,11 +137,13 @@ public final class SearchModel {
             store.accounts = settings
             credentialAccounts.formIntersection(ids)
             let stored = try await credentials.retain(keys: credentialKeys)
-            credentialAccounts = Set(discovered.filter { account in
-                account.exclusion == nil && stored
-                    .contains(connection(for: account).credentialKey(accountID: account.id))
-            }
-            .map(\.id))
+            credentialAccounts = Set(
+                discovered.filter { account in
+                    account.exclusion == nil && stored
+                        .contains(connection(for: account).credentialKey(accountID: account.id))
+                }
+                .map(\.id),
+            )
             error = nil
         } catch {
             self.error = (error as? MailAutomationFailure)?.errorDescription ??
