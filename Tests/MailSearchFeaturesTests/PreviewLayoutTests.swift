@@ -25,8 +25,10 @@ func `live search keeps the preview visible when newer results arrive`(
     await model.refresh()
     model.showFlagged()
     await client.waitFor("preview body")
-    let host = NSHostingView(rootView: SearchView(model: model, showSettings: {}, quit: {}, copyText: { _ in })
-        .frame(width: 420, height: 620))
+    let host = NSHostingView(
+        rootView: SearchView(model: model, showSettings: {}, quit: {}, copyText: { _ in })
+            .frame(width: 420, height: 620),
+    )
     host.frame = NSRect(x: 0, y: 0, width: 420, height: 620)
     let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false

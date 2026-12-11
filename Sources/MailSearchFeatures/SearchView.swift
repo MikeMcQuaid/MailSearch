@@ -38,9 +38,11 @@ public struct SearchView: View {
                     .labelStyle(.iconOnly)
                     .help("Submit this search to the selected servers")
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(model.flaggedOnly == false && model.queryText
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                        .isEmpty)
+                    .disabled(
+                        model.flaggedOnly == false && model.queryText
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                            .isEmpty,
+                    )
                 if model.isSearching || model.isStopping {
                     Button("Stop", systemImage: "xmark.circle") { model.cancel() }
                         .labelStyle(.iconOnly)
@@ -71,12 +73,16 @@ public struct SearchView: View {
                                 .padding(.vertical, 4)
                             }
                             .buttonStyle(.plain)
-                            .glassEffect(.regular
-                                .tint(model.flaggedOnly == flagged ? .accentColor.opacity(0.3) : .clear)
-                                .interactive())
+                            .glassEffect(
+                                .regular
+                                    .tint(model.flaggedOnly == flagged ? .accentColor.opacity(0.3) : .clear)
+                                    .interactive(),
+                            )
                             .accessibilityAddTraits(model.flaggedOnly == flagged ? .isSelected : [])
-                            .help(flagged ? "Show flagged or starred mail immediately" :
-                                "Search all selectable server mailboxes")
+                            .help(
+                                flagged ? "Show flagged or starred mail immediately" :
+                                    "Search all selectable server mailboxes",
+                            )
                         }
                     }
                 }
@@ -166,10 +172,12 @@ public struct SearchView: View {
                     }
                 }
                 if model.statuses.values.contains(where: \.isCached) {
-                    Text(model
-                        .isSearching ? "Showing cached results while refreshing." :
-                        "Some cached results could not be refreshed.")
-                        .foregroundStyle(.secondary)
+                    Text(
+                        model
+                            .isSearching ? "Showing cached results while refreshing." :
+                            "Some cached results could not be refreshed.",
+                    )
+                    .foregroundStyle(.secondary)
                 }
                 HStack(spacing: 6) {
                     Button("Settings…", systemImage: "gearshape") { showSettings(); openSettings() }
