@@ -23,7 +23,7 @@ awk '
     }
   }
 ' README.md
-scripts=(script/analyze script/bootstrap script/build script/install script/package script/prepare script/style script/test script/version script/zip Tests/*.sh)
+scripts=(script/analyze script/bootstrap script/build script/install script/package script/prepare script/select-xcode script/style script/test script/version script/zip Tests/*.sh)
 if [[ "${1:-}" == --fix ]]; then
   swiftformat Sources App Tests script/support Package.swift vendor/SwiftMail/Package.swift
   swiftlint lint --fix --quiet

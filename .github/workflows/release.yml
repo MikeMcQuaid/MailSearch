@@ -86,16 +86,7 @@ jobs:
           cask: false
 
       - name: Select Xcode 27.2
-        run: |
-          xcode="$(find /Applications -maxdepth 1 -name 'Xcode*27.2*.app' -print -quit)"
-          xcode="${xcode:-/Applications/Xcode.app}"
-          if [[ ! -d "${xcode}" ]]; then
-            echo "::error::Xcode 27.2 is not installed on this runner image."
-            exit 1
-          fi
-          sudo xcode-select -s "${xcode}/Contents/Developer"
-          xcodebuild -version
-          [[ "$(xcodebuild -version)" == $'Xcode 27.2\n'* ]]
+        run: script/select-xcode 27.2
 
       - name: Download Metal toolchain
         run: xcodebuild -downloadComponent MetalToolchain
